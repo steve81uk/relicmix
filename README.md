@@ -1,6 +1,6 @@
 # relicmix
 
-One interpreter, seven vintage dialects, one program.
+One interpreter, seven vintage dialects, one program. And a remixer that rewrites a program from one era into another, then proves it still behaves the same.
 
 | Era | Dialect | Used for |
 |---|---|---|
@@ -14,6 +14,26 @@ One interpreter, seven vintage dialects, one program.
 
 The dialect tags are a playful mapping, not a strict historical reconstruction.
 
+## Remix
+
+Take any program and rewrite its arithmetic statements into another era:
+
+    python remix.py sums.rmx assembly --verify
+    python remix.py sums.rmx lisp --verify
+    python remix.py sums.rmx algol
+    python remix.py sums.rmx cobol
+
+The same line, ADD I TO TOTAL, comes out as:
+
+- COBOL: ADD I TO TOTAL.
+- ALGOL: TOTAL := TOTAL + (I);
+- Assembly: LDA TOTAL. then ADA I. then STA TOTAL.
+- LISP: (set total (+ total i))
+
+With --verify, relicmix runs the original and the remix side by side and checks that every variable ends with the same value.
+
+Current limits: it rewrites MOVE, ADD, SUBTRACT and := statements. Loops, labels and every other line pass through untouched. Expressions may use +, -, * and mod. The LISP target rejects division.
+
 ## Run
 
     python relicmix.py zelda1957.rmx --input S,D,D,D,D,W,A,A,W,W,D
@@ -24,7 +44,7 @@ The dialect tags are a playful mapping, not a strict historical reconstruction.
 
 Without --input the game reads keys from stdin, one per line. After each run it prints an era mix: how many statements came from each dialect.
 
-## The games
+## Example programs
 
 - ZELDA-1957: a dungeon with a sword, rupees, an octorok and a Triforce.
 - DOOM-1962: a first-person corridor. Wall height shrinks with distance, computed with an APL vector and drawn with a DO loop.
