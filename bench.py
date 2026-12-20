@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 '''relicmix bench: how fast is the interpreter, and what does each era cost in executed statements?'''
 import csv
-import sys
 import time
 
 import chimera
