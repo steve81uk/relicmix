@@ -1,3 +1,4 @@
+import random
 import unittest
 
 import chimera
@@ -39,6 +40,15 @@ class ChimeraTests(unittest.TestCase):
         for seed in range(150):
             src = fuzz_loops.program(seed) if seed % 2 else fuzz.program(seed, 14)
             self.assertTrue(chimera.verify(src, seed, 0.3 + (seed % 7) / 10), seed)
+
+    def test_explicit_policy_matches_the_default(self):
+        for src in (DEMO, EUCLID):
+            lines = src.split(chimera.NL)
+            for seed in range(20):
+                a = chimera.patch(loops.parse(lines), random.Random(seed), 0.6, iter(range(10, 10000, 10)).__next__)
+                policy = chimera.RandomPolicy(random.Random(seed), 0.6)
+                b = chimera.patch(loops.parse(lines), None, 0.6, iter(range(10, 10000, 10)).__next__, policy)
+                self.assertEqual(a, b, seed)
 
     def test_a_broken_loop_rewrite_is_caught(self):
         real = loops.stop_value

@@ -13,23 +13,42 @@ TARGETS = ('fortran', 'cobol', 'algol', 'assembly', 'lisp')
 STATEMENT_ERAS = ('cobol', 'algol', 'assembly', 'lisp')
 
 
-def pick_statement(text, rng):
-    era = rng.choice(STATEMENT_ERAS)
+class RandomPolicy:
+    '''Seeded random choices: which era rewrites a line, which target a loop tries.'''
+
+    def __init__(self, rng, rate):
+        self.rng = rng
+        self.rate = rate
+
+    def line_era(self):
+        return self.rng.choice(STATEMENT_ERAS) if self.rng.random() < self.rate else None
+
+    def loop_target(self):
+        target = self.rng.choice(TARGETS)
+        return target, self.rng.random() < self.rate
+
+
+def rewrite_line(text, era):
     try:
         return rm.remix(text, era).split(NL)
     except ValueError:
         return [text]
 
 
-def patch(nodes, rng, rate, fresh):
+def pick_statement(text, rng):
+    return rewrite_line(text, rng.choice(STATEMENT_ERAS))
+
+
+def patch(nodes, rng, rate, fresh, policy=None):
+    policy = policy or RandomPolicy(rng, rate)
     out = []
     for n in nodes:
         if n['t'] == 'line':
-            out.extend(pick_statement(n['text'], rng) if rng.random() < rate else [n['text']])
+            era = policy.line_era()
+            out.extend([n['text']] if era is None else rewrite_line(n['text'], era))
             continue
-        target = rng.choice(TARGETS)
-        whole = rng.random() < rate and loops.eligible(n, loops.FORMS[target])
-        if whole:
+        target, pick = policy.loop_target()
+        if pick and loops.eligible(n, loops.FORMS[target]):
             stmt = None if target == 'fortran' else target
             try:
                 out.extend(loops.emit([n], loops.FORMS[target], stmt, fresh))
@@ -40,7 +59,7 @@ def patch(nodes, rng, rate, fresh):
             out.append(n['raw'])
             continue
         out.extend(n['head'])
-        out.extend(patch(n['body'], rng, rate, fresh))
+        out.extend(patch(n['body'], rng, rate, fresh, policy))
         out.extend(n['mid'])
         out.extend(n['tail'])
     return out
