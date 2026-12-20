@@ -1,5 +1,6 @@
 import unittest
 
+import loops
 import relicmix as rx
 import remix as rm
 
@@ -167,6 +168,18 @@ class Tests(unittest.TestCase):
             return sum(1 for r in f if r[0] not in (' ', '_'))
 
         self.assertLess(wall_rows(frames[0]), wall_rows(frames[-1]))
+
+    def test_doom_remixes_with_identical_output(self):
+        keys = 'W,W,W,W,W,W,D,W,W,W'
+        base, _ = play(DOOM, keys)
+        for target in ('fortran', 'cobol', 'algol', 'assembly'):
+            out, _ = play(loops.remix_program(DOOM, target), keys)
+            self.assertEqual(out, base, target)
+            self.assertTrue(loops.verify_program(DOOM, target, keys.split(',')), target)
+
+    def test_doom_cannot_be_remixed_to_lisp(self):
+        with self.assertRaises(ValueError):
+            loops.remix_program(DOOM, 'lisp')
 
 
 if __name__ == '__main__':
