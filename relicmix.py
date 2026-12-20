@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-'''relicmix: one interpreter, five vintage dialects (1955-1962), one program.'''
+'''relicmix: one interpreter, seven vintage dialects (1951-1962), one program.'''
 import ast
 import operator
 import random
@@ -10,13 +10,14 @@ from collections import Counter
 NL = chr(10)
 Q = chr(34)
 STR_RE = '(' + "'[^']*'" + '|' + Q + '[^' + Q + ']*' + Q + ')'
+DISP_RE = "'[^']*'|" + Q + '[^' + Q + ']*' + Q + '|[A-Za-z0-9_-]+[(][^)]*[)]|[^ ]+'
 TOK_RE = "'[^']*'|" + Q + '[^' + Q + ']*' + Q + '|[()]|[^ ()]+'
 
 BIN = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
        ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod}
 CMP = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt,
        ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge}
-FUNCS = {'len': len, 'abs': abs, 'min': min, 'max': max, 'str': str, 'int': int,
+FUNCS = {'has': lambda seq, item: item in seq, 'len': len, 'abs': abs, 'min': min, 'max': max, 'str': str, 'int': int,
          'rand': lambda n: random.randrange(n)}
 
 
@@ -125,14 +126,18 @@ APL_MON = {'IOTA': lambda v: list(range(1, int(v) + 1)), 'REV': lambda v: v[::-1
            '+/': sum, '*/': prod, 'MAX/': max, 'MIN/': min, 'LEN': len}
 APL_DYA = {'+': operator.add, '-': operator.sub, '*': operator.mul, '/': operator.truediv}
 
-ERA = {'FLOW-MATIC 1955': ('ACCEPT', 'DISPLAY'),
-       'FORTRAN 1957': ('GO', 'STOP', 'RETURN'),
-       'COBOL 1960': ('MOVE', 'ADD', 'SUBTRACT', 'IF', 'PERFORM')}
+ERA = {'ASSEMBLY 1951': ('LDA', 'ADA', 'SBA', 'STA', 'JMP', 'JZ', 'JNZ'),
+       'ALGOL 1960': ('FOR',),
+       'FLOW-MATIC 1955': ('ACCEPT', 'DISPLAY'),
+       'FORTRAN 1957': ('GO', 'STOP', 'RETURN', 'DO', 'CONTINUE'),
+       'COBOL 1960': ('MOVE', 'ADD', 'SUBTRACT', 'IF', 'PERFORM', 'END-PERFORM')}
 
 
 class Machine:
     def __init__(self, src, inputs=None, out=print, trace=False):
         self.lines, self.labels, self.srcno = [], {}, []
+        self.line_label, self.loops = {}, []
+        self.block_end, self.block_start = {}, {}
         self.trace = trace
         for no, raw in enumerate(src.split(NL), 1):
             line = raw.strip()
@@ -141,10 +146,20 @@ class Machine:
             m = re.match('^([0-9]+) +(.*)$', line)
             if m:
                 self.labels[int(m.group(1))] = len(self.lines)
+                self.line_label[len(self.lines)] = int(m.group(1))
                 line = m.group(2)
             self.lines.append(line)
             self.srcno.append(no)
-        self.env, self.stack, self.pc = {}, [], 0
+        opens = []
+        for i, ln in enumerate(self.lines):
+            u = ln.upper().rstrip('.')
+            if u.startswith('PERFORM UNTIL '):
+                opens.append(i)
+            elif u == 'END-PERFORM':
+                j = opens.pop()
+                self.block_end[j] = i
+                self.block_start[i] = j
+        self.env, self.stack, self.pc, self.acc = {}, [], 0, 0
         self.inputs = list(inputs or [])
         self.out = out
         self.eras = Counter()
@@ -199,6 +214,12 @@ class Machine:
             return v[1][v[0]]
         elif head == 'LEN':
             return len(v[0])
+        elif head == 'APPEND':
+            v[0].append(v[1])
+        elif head == 'PUT':
+            v[0][v[1]] = v[2]
+        elif head == 'DROPFIRST':
+            v[0].pop(0)
         elif head == 'REP':
             return v[0] * v[1]
         elif head == 'CONCAT':
@@ -252,6 +273,13 @@ class Machine:
             var, rhs = line[4:].rstrip('.').split(' <- ', 1)
             self.env[norm(var.strip())] = self.apl(rhs.split())
             return None
+        if re.match('^[A-Za-z0-9_-]+ *:=', line):
+            self.eras['ALGOL 1960'] += 1
+            if self.trace:
+                self.out('  [ALGOL 1960] ' + line)
+            var, e = line.rstrip('.;').split(':=', 1)
+            self.env[norm(var.strip())] = expr(e, self.env)
+            return None
         s = line[:-1] if line.endswith('.') else line
         word = s.split(' ', 1)[0].upper()
         rest = s[len(word):].strip()
@@ -272,18 +300,65 @@ class Machine:
             e, v = rest.rsplit(' FROM ', 1)
             env[norm(v.strip())] = env[norm(v.strip())] - expr(e, env)
         elif word == 'DISPLAY':
-            self.out(' '.join(str(expr(t, env)) for t in re.findall(TOK_RE, rest)))
+            self.out(' '.join(str(expr(t, env)) for t in re.findall(DISP_RE, rest)))
         elif word == 'ACCEPT':
             env[norm(rest)] = self.inputs.pop(0).strip().upper() if self.inputs else 'Q'
         elif word == 'IF':
             c, stmt = rest.split(' THEN ', 1)
+            alt = None
+            if ' ELSE ' in stmt:
+                stmt, alt = stmt.split(' ELSE ', 1)
             if expr(cond_text(c), env):
                 return self.exec(stmt)
+            if alt is not None:
+                return self.exec(alt)
         elif word == 'GO':
             self.pc = self.labels[int(rest.split()[-1])]
         elif word == 'PERFORM':
-            self.stack.append(self.pc)
+            if rest.upper().startswith('UNTIL '):
+                if expr(cond_text(rest[6:]), env):
+                    self.pc = self.block_end[self.pc - 1] + 1
+            else:
+                self.stack.append(self.pc)
+                self.pc = self.labels[int(rest)]
+        elif word == 'END-PERFORM':
+            self.pc = self.block_start[self.pc - 1]
+        elif word == 'DO':
+            m = re.match('^([0-9]+) +([A-Za-z0-9_-]+) *= *(.+?) *, *(.+)$', rest)
+            label, var = int(m.group(1)), norm(m.group(2))
+            env[var] = expr(m.group(3), env)
+            end = expr(m.group(4), env)
+            if env[var] > end:
+                self.pc = self.labels[label] + 1
+            else:
+                self.loops.append([label, var, end, self.pc])
+        elif word == 'CONTINUE':
+            label = self.line_label.get(self.pc - 1)
+            if self.loops and self.loops[-1][0] == label:
+                frame = self.loops[-1]
+                env[frame[1]] += 1
+                if env[frame[1]] <= frame[2]:
+                    self.pc = frame[3]
+                else:
+                    self.loops.pop()
+        elif word == 'LDA':
+            self.acc = expr(rest, env)
+        elif word == 'ADA':
+            self.acc += expr(rest, env)
+        elif word == 'SBA':
+            self.acc -= expr(rest, env)
+        elif word == 'STA':
+            env[norm(rest)] = self.acc
+        elif word == 'JMP' or (word == 'JZ' and self.acc == 0) or (word == 'JNZ' and self.acc != 0):
             self.pc = self.labels[int(rest)]
+        elif word == 'FOR':
+            m = re.match('^([A-Za-z0-9_-]+) *:= *(.+?) +STEP +(.+?) +UNTIL +(.+?) +DO +(.+)$', rest)
+            var = norm(m.group(1))
+            env[var] = expr(m.group(2), env)
+            step, end = expr(m.group(3), env), expr(m.group(4), env)
+            while (env[var] <= end) if step > 0 else (env[var] >= end):
+                self.exec(m.group(5))
+                env[var] += step
         elif word == 'RETURN':
             self.pc = self.stack.pop()
         elif word == 'STOP':
