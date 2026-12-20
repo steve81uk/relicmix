@@ -53,7 +53,7 @@ def table(repeats=5):
     return rows
 
 
-def main(argv=None):
+def main():
     rows = table()
     cols = ['program', 'statements', 'ms', 'stmts_per_sec'] + list(TARGETS) + ['chimera']
     with open('bench.csv', 'w', newline='') as fh:

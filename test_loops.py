@@ -2,7 +2,6 @@ import unittest
 
 import fuzz_loops
 import loops
-import remix as rm
 
 with open('loops_demo.rmx', encoding='utf-8') as fh:
     DEMO = fh.read()
