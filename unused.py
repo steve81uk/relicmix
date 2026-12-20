@@ -7,7 +7,10 @@ import sys
 
 
 def scan(files):
-    srcs = {f: open(f, encoding='utf-8').read() for f in files}
+    srcs = {}
+    for f in files:
+        with open(f, encoding='utf-8') as fh:
+            srcs[f] = fh.read()
     found = []
     for f, s in srcs.items():
         mod = os.path.basename(f)[:-3]
