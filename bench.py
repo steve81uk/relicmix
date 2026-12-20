@@ -7,7 +7,6 @@ import chimera
 import loops
 import relicmix as rx
 
-NL = chr(10)
 TARGETS = ('fortran', 'cobol', 'algol', 'assembly', 'lisp')
 PROGRAMS = (
     ('sums', 'sums.rmx', None),
