@@ -7,7 +7,7 @@ import remix as rm
 
 NL = chr(10)
 TARGETS = ('cobol', 'algol', 'assembly', 'lisp')
-NAMES = ('A', 'B', 'D', 'E', 'F', 'G', 'H', 'K', 'N', 'P', 'Q', 'R', 'T', 'X', 'Y', 'Z')
+NAMES = ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'K', 'N', 'P', 'Q', 'R', 'T', 'X', 'Y', 'Z')
 
 
 def operand(rng, defined):
@@ -45,7 +45,7 @@ def program(seed, size=12):
         elif kind == 'sub':
             lines.append('SUBTRACT %s FROM %s.' % (operand(rng, others), var))
         else:
-            lines.append('%s := %s;' % (var, e))
+            lines.append('%s %s;' % (rm.lhs(var), e))
     return NL.join(lines) + NL
 
 

@@ -4,10 +4,11 @@ import random
 import sys
 
 import loops
+import remix as rm
 
 NL = chr(10)
 TARGETS = ('fortran', 'cobol', 'algol', 'assembly', 'lisp')
-BODY_VARS = ('A', 'B', 'D', 'E', 'F', 'G', 'H', 'N', 'P', 'Q', 'R', 'T', 'X', 'Y', 'Z')
+BODY_VARS = ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'N', 'P', 'Q', 'R', 'T', 'X', 'Y', 'Z')
 LOOP_VARS = ('I', 'J', 'M')
 
 
@@ -23,7 +24,7 @@ def statement(rng, scope):
     if kind == 'sub':
         return 'SUBTRACT %s FROM %s.' % (operand(rng, scope), var)
     expr = '%s %s %s' % (operand(rng, scope), rng.choice('+-*'), operand(rng, scope))
-    return '%s := %s;' % (var, expr) if kind == 'assign' else 'MOVE %s TO %s.' % (expr, var)
+    return '%s %s;' % (rm.lhs(var), expr) if kind == 'assign' else 'MOVE %s TO %s.' % (expr, var)
 
 
 def block(rng, depth, scope, labels):

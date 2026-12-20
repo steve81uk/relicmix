@@ -5,6 +5,7 @@ import sys
 
 import loops
 import relicmix as rx
+import remix as rm
 
 NL = chr(10)
 ID = '[A-Za-z][A-Za-z0-9_-]*'
@@ -74,7 +75,7 @@ def lift_asm_statements(lines):
             s = re.match('^STA (' + ID + ')[.]$', lines[j].strip()) if j < len(lines) else None
             if s:
                 expr = m.group(2) if len(terms) == 1 else ' '.join(terms)
-                out.append('%s%s := %s;' % (m.group(1) + ' ' if m.group(1) else '', s.group(1), expr))
+                out.append('%s%s %s;' % (m.group(1) + ' ' if m.group(1) else '', rm.lhs(s.group(1)), expr))
                 i = j + 1
                 continue
         out.append(lines[i])
@@ -108,7 +109,7 @@ def lift_lisp(lines):
         m = re.match('^[(]set (' + ID + ') (.+)[)]$', ln.strip(), re.I)
         if m:
             try:
-                out.append('%s := %s;' % (m.group(1).upper(), infix(read(re.findall('[(]|[)]|[^\\s()]+', m.group(2))))))
+                out.append('%s %s;' % (rm.lhs(m.group(1).upper()), infix(read(re.findall('[(]|[)]|[^\\s()]+', m.group(2))))))
                 continue
             except (ValueError, IndexError):
                 pass

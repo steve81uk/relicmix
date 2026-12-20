@@ -45,14 +45,18 @@ def parse(line):
     return None
 
 
+def lhs(var):
+    return var + ':=' if var == 'C' else var + ' :='
+
+
 def emit(kind, var, e, target):
     v = var.upper()
     if target == 'cobol':
         return {'set': ['MOVE %s TO %s.' % (e, v)], 'add': ['ADD %s TO %s.' % (e, v)],
                 'sub': ['SUBTRACT %s FROM %s.' % (e, v)]}[kind]
     if target == 'algol':
-        return {'set': ['%s := %s;' % (v, e)], 'add': ['%s := %s + (%s);' % (v, v, e)],
-                'sub': ['%s := %s - (%s);' % (v, v, e)]}[kind]
+        return {'set': ['%s %s;' % (lhs(v), e)], 'add': ['%s %s + (%s);' % (lhs(v), v, e)],
+                'sub': ['%s %s - (%s);' % (lhs(v), v, e)]}[kind]
     if target == 'assembly':
         return {'set': ['LDA %s.' % e, 'STA %s.' % v],
                 'add': ['LDA %s.' % v, 'ADA %s.' % e, 'STA %s.' % v],
