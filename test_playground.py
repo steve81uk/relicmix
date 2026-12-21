@@ -46,5 +46,50 @@ class PlaygroundBridgeTests(unittest.TestCase):
         self.assertEqual(json.loads(bridge.run(src, '[]', False))['env'], json.loads(bridge.run(src, '[]', False))['env'])
 
 
+class EarthTests(unittest.TestCase):
+    FEED = 'window.SKOLL_DATA=' + json.dumps({
+        'made': 1797816896,
+        'space': {'kp': [['t1', 2.0, 'o'], ['t2', 4.33, 'o'], ['t3', 6.0, 'p']],
+                  'wind': [['t', 512.0, 3.5]], 'mag': [['t', 6.0, -7.5, 1.0]]},
+        'quakes': [[4.5, 0, 0, 10, 0, 'Here', 0], [6.2, 0, 0, 10, 0, 'There', 0]],
+        'sky': {'now': {'cloud_cover': 20, 'temperature_2m': 3.5}},
+        'neo': [['FAR', 'd', 0.05, 1, 1], ['NEAR', 'd', 0.002, 1, 1]],
+    }) + ';' + chr(10) + 'window.OTHER=1;'
+
+    def test_earth_maps_feeds_to_variables(self):
+        v = json.loads(bridge.earth(self.FEED))
+        self.assertEqual(v['KP'], 4.33)  # the last observed value, not the forecast
+        self.assertEqual((v['WIND'], v['BZ'], v['BIGGEST'], v['BIGPLACE']), (512.0, -7.5, 6.2, 'There'))
+        self.assertEqual(v['QUAKES'], [6.2, 4.5])
+        self.assertEqual(v['NEONAME'], 'NEAR')
+        self.assertEqual(v['FEEDTIME'], '2026-12-21 01:34Z')
+        self.assertNotIn('FLIGHTS', v)  # a missing feed leaves its variable unset
+
+    def test_observatory_runs_on_the_saved_snapshot(self):
+        with open('playground/earth_sample.json', encoding='utf-8') as fh:
+            preset = fh.read()
+        r = json.loads(bridge.run(load('observatory.rmx'), '[]', False, preset))
+        self.assertIsNone(r['error'])
+        self.assertEqual(len(r['eras']), 7)  # every era takes part
+        self.assertEqual(len(r['played']), sum(r['eras'].values()))
+        for target in ('cobol', 'algol', 'assembly', 'fortran'):
+            self.assertTrue(json.loads(bridge.transform(load('observatory.rmx'), 'program', target, 0, 0.6, '[]', preset))['verified'])
+
+    def test_lisp_limit_is_reported_not_raised(self):
+        with open('playground/earth_sample.json', encoding='utf-8') as fh:
+            preset = fh.read()
+        r = json.loads(bridge.transform(load('observatory.rmx'), 'program', 'lisp', 0, 0.6, '[]', preset))
+        self.assertIn('cannot remix', r['error'])
+
+    def test_cli_env_option(self):
+        import contextlib
+        import io
+        import relicmix as rx
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rx.main(['observatory.rmx', '--input', 'Q', '--env', 'playground/earth_sample.json'])
+        self.assertIn('NEAREST ASTEROID', buf.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()

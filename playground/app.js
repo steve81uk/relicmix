@@ -3,6 +3,7 @@
 
 const MODULES = ['relicmix.py', 'remix.py', 'loops.py', 'chain.py', 'chimera.py'];
 const EXAMPLES = [
+  ['observatory.rmx', 'Punched-Card Observatory (live Earth)', ''],
   ['euclid.rmx', 'Euclid GCD, 300 BC', ''],
   ['babylon.rmx', 'Babylonian square root', ''],
   ['collatz.rmx', 'Collatz 27', ''],
@@ -14,11 +15,14 @@ const EXAMPLES = [
   ['doom1962.rmx', 'DOOM-1962 (game)', 'W,W,W,W,W,W,D,W,W,W'],
   ['snake1958.rmx', 'SNAKE-1958 (game)', 'D,D,D,D,S,S,A,A,A,A,A,W,W,W'],
 ];
+// Yggdrasil publishes one hourly snapshot of 19 public feeds; it allows cross-origin reads.
+const FEEDS_URL = 'https://steve81uk.github.io/yggdrasil-observatory/data/feeds.js';
 const ERAS = ['ASSEMBLY 1951', 'FLOW-MATIC 1955', 'FORTRAN 1957', 'LISP 1958', 'COBOL 1960', 'ALGOL 1960', 'APL 1962'];
 
 const $ = (id) => document.getElementById(id);
 const code = $('code'), paint = $('paint'), inputs = $('inputs'), status = $('status');
-let py = null, bridge = null, lastRemix = null, paintTimer = 0;
+let py = null, bridge = null, lastRemix = null, paintTimer = 0, earthVars = {}, lastPlayed = [], audio = null, playing = null;
+const preset = () => JSON.stringify(earthVars);
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const eraClass = (e) => 'e-' + e.split(' ')[0];
@@ -54,7 +58,8 @@ function mixHTML(eras) {
 function run() {
   if (!bridge) return;
   const t0 = performance.now();
-  const r = call('run', code.value, JSON.stringify(inputList()), $('trace').checked);
+  const r = call('run', code.value, JSON.stringify(inputList()), $('trace').checked, preset());
+  lastPlayed = r.played;
   const ms = Math.round(performance.now() - t0);
   const lines = r.out.map((l) => (l.startsWith('  [') ? `<span class="trace">${esc(l)}</span>` : esc(l)));
   if (r.error) lines.push(`<span class="err">ERROR ${esc(r.error)}</span>`);
@@ -70,7 +75,7 @@ function run() {
 function remix() {
   if (!bridge) return;
   const mode = $('mode').value;
-  const r = call('transform', code.value, mode, $('target').value, $('seed').value, $('rate').value, JSON.stringify(inputList()));
+  const r = call('transform', code.value, mode, $('target').value, $('seed').value, $('rate').value, JSON.stringify(inputList()), preset());
   const v = $('verdict');
   if (r.error) {
     v.innerHTML = `<span class="bad">✗ ${esc(r.error)}</span>`;
@@ -92,7 +97,7 @@ function hop() {
   const path = $('path').value.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   const bad = path.filter((p) => !['fortran', 'cobol', 'algol', 'assembly', 'lisp'].includes(p));
   if (bad.length) { $('hops').innerHTML = `<li class="bad">Unknown era: ${esc(bad.join(', '))}</li>`; return; }
-  const hops = call('hops', code.value, JSON.stringify(path), JSON.stringify(inputList()));
+  const hops = call('hops', code.value, JSON.stringify(path), JSON.stringify(inputList()), preset());
   $('hops').innerHTML = hops.map((h) => `<li><details><summary>${h.verified ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'} ${esc(h.target.toUpperCase())}${h.error ? ' <span class="bad">' + esc(h.error) + '</span>' : ''}</summary><pre class="code">${colour(h.code)}</pre></details></li>`).join('');
   const all = hops.length === path.length && hops.every((h) => h.verified);
   setStatus(all ? `All ${hops.length} hops behave the same` : 'A hop changed the behaviour', !all);
@@ -100,6 +105,7 @@ function hop() {
 
 async function loadExample(file) {
   const ex = EXAMPLES.find((e) => e[0] === file);
+  if (file === 'observatory.rmx' && !Object.keys(earthVars).length) await loadEarth(false);
   const res = await fetch('../' + file);
   code.value = await res.text();
   inputs.value = ex ? ex[2] : '';
@@ -130,6 +136,70 @@ async function share() {
   try { await navigator.clipboard.writeText(url); setStatus('Link copied'); } catch (e) { setStatus('Link is in the address bar'); }
 }
 
+function showEarth(label) {
+  const keys = Object.keys(earthVars);
+  $('earth').innerHTML = keys.length
+    ? `<b>${esc(label)}</b> ${keys.map((k) => `<span>${esc(k)} <i>${esc(Array.isArray(earthVars[k]) ? '[' + earthVars[k].length + ' values]' : earthVars[k])}</i></span>`).join(' ')}
+       <button id="earthoff" title="Stop giving programs these variables">✕</button>
+       <div class="hint">From the <a href="https://steve81uk.github.io/yggdrasil-observatory/credits.html">Yggdrasil observatory</a> feeds: NOAA SWPC, USGS, NASA JPL and FIRMS, Open-Meteo, adsb.lol (ODbL), AIS. Every program can read these variables.</div>`
+    : '';
+  const off = $('earthoff');
+  if (off) off.addEventListener('click', () => { earthVars = {}; showEarth(''); run(); });
+}
+
+async function loadEarth(live) {
+  try {
+    if (!live) throw new Error('sample');
+    setStatus('Fetching live Earth…');
+    const res = await fetch(FEEDS_URL, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    earthVars = call('earth', await res.text());
+    showEarth('Live Earth, ' + earthVars.FEEDTIME);
+  } catch (err) {
+    earthVars = await (await fetch('earth_sample.json')).json();
+    showEarth((live ? 'Live feed unreachable, using the saved snapshot of ' : 'Saved snapshot of ') + earthVars.FEEDTIME);
+  }
+}
+
+// The soundtrack: every executed statement is one note, voiced by its era.
+const VOICES = {
+  'ASSEMBLY 1951': ['square', 110, 0.05], 'FLOW-MATIC 1955': ['triangle', 523, 0.12], 'FORTRAN 1957': ['sawtooth', 220, 0.04],
+  'LISP 1958': ['sine', 880, 0.1], 'COBOL 1960': ['triangle', 165, 0.14], 'ALGOL 1960': ['square', 330, 0.035], 'APL 1962': ['sine', 659, 0.1],
+};
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
+
+function stopListening() {
+  if (playing) { clearTimeout(playing); playing = null; }
+  $('listen').textContent = '♪ Listen';
+}
+
+function listen() {
+  if (playing) { stopListening(); return; }
+  const notes = lastPlayed.filter((e) => VOICES[e]).slice(0, 240);
+  if (!notes.length) { setStatus('Run a program first'); return; }
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  const step = notes.length > 120 ? 0.09 : 0.14, counters = {};
+  let i = 0;
+  $('listen').textContent = '■ Stop';
+  const tick = () => {
+    const t0 = audio.currentTime + 0.05;
+    for (let k = 0; k < 8 && i < notes.length; k++, i++) {
+      const era = notes[i], [type, base, vol] = VOICES[era];
+      const n = counters[era] = (counters[era] || 0) + 1;
+      const osc = audio.createOscillator(), gain = audio.createGain(), t = t0 + k * step;
+      osc.type = type;
+      osc.frequency.value = base * Math.pow(2, SCALE[(n * 3 + i) % SCALE.length] / 12);
+      gain.gain.setValueAtTime(vol, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + step * 1.8);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t); osc.stop(t + step * 2);
+    }
+    if (i < notes.length) playing = setTimeout(tick, step * 8 * 1000);
+    else playing = setTimeout(stopListening, step * 8 * 1000);
+  };
+  tick();
+}
+
 function wire() {
   const sel = $('example');
   sel.innerHTML = '<option value="">(your program)</option>' + EXAMPLES.map(([f, name]) => `<option value="${f}">${esc(name)}</option>`).join('');
@@ -142,6 +212,8 @@ function wire() {
     if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '    '); }
   });
   $('run').addEventListener('click', run);
+  $('listen').addEventListener('click', listen);
+  $('earthbtn').addEventListener('click', async () => { await loadEarth(true); run(); });
   $('trace').addEventListener('change', run);
   $('share').addEventListener('click', share);
   $('doremix').addEventListener('click', remix);
@@ -173,7 +245,7 @@ function showTab(name) {
 async function boot() {
   wire();
   const shared = fromHash();
-  if (!shared) $('example').value = 'zelda1957.rmx';
+  if (!shared) $('example').value = 'observatory.rmx';
   try {
     py = await loadPyodide();
     setStatus('Loading relicmix…');
@@ -186,7 +258,7 @@ async function boot() {
     bridge = py.pyimport('bridge');
     ['run', 'doremix', 'dochain'].forEach((id) => { $(id).disabled = false; });
     setStatus('Ready');
-    if (shared) { repaint(); run(); } else await loadExample('zelda1957.rmx');
+    if (shared) { repaint(); run(); } else await loadExample('observatory.rmx');
   } catch (err) {
     setStatus('Could not start Python: ' + err.message, true);
   }
