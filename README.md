@@ -76,6 +76,26 @@ DO loops nest. Each one ends at the CONTINUE that carries its label. GO TO may j
 - LISP lines add list helpers: list, grid, setcell, nth, put, append, dropfirst, rep, concat.
 - Errors report the source line number.
 
+## Playground
+
+Run, remix and play every program in the browser, with no install: open `playground/index.html` from a web server
+(for example `python -m http.server`, then visit http://localhost:8000/playground/), or from GitHub Pages once it is
+turned on (Settings, Pages, Deploy from a branch, `main`, root folder): https://steve81uk.github.io/relicmix/playground/
+
+![The playground](playground/screenshot.jpg)
+
+- The editor colours every line by its era, using the interpreter's own rules.
+- Output on a CRT, an era mix bar, and every variable at the end.
+- Remix the whole program, statements only, or a seeded chimera, into any era. Each remix runs beside the original and
+  shows a tick only if the final variables and output match.
+- Chain: hop through a path of eras, with every hop checked.
+- Play: the W A S D and digit buttons append an input and replay the game (random is seeded, so replays are stable).
+- Share: the link carries the program and inputs in the URL fragment, so nothing is sent anywhere.
+
+It loads the real `relicmix.py`, `remix.py`, `loops.py`, `chain.py` and `chimera.py` into
+[Pyodide](https://pyodide.org) (CPython compiled to WebAssembly, loaded from the jsDelivr CDN). `playground/bridge.py`
+is the only glue, and `test_playground.py` tests it.
+
 ## Tests
 
     python -m unittest -v
