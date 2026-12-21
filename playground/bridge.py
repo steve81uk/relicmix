@@ -119,10 +119,8 @@ def earth(feeds_text):
 
     made = d.get('made', 0)
     v['FEEDTIME'] = time.strftime('%Y-%m-%d %H:%MZ', time.gmtime(made))
-    # NOAA flags each 3-hour Kp 'o' observed, 'e' estimated (the period in progress) or 'p' predicted:
-    # "now" is the latest observed or estimated period that has already started
-    started = time.strftime('%Y-%m-%dT%H:%M', time.gmtime(d['made'])) if 'made' in d else '9999'
-    take(lambda: {'KP': round([k for k in d['space']['kp'] if k[2] in ('o', 'e') and k[0] <= started][-1][1], 2)})
+    # NOAA's 3-hour Kp: 'o' observed, 'e' and 'p' are forecasts (the 'e' row runs high), so take the last observed
+    take(lambda: {'KP': round([k for k in d['space']['kp'] if k[2] == 'o'][-1][1], 2)})
     take(lambda: {'WIND': round(d['space']['wind'][-1][1], 1), 'DENSITY': round(d['space']['wind'][-1][2], 2)})
     take(lambda: {'BT': round(d['space']['mag'][-1][1], 2), 'BZ': round(d['space']['mag'][-1][2], 2)})
 
