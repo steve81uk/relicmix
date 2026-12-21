@@ -49,7 +49,7 @@ class PlaygroundBridgeTests(unittest.TestCase):
 class EarthTests(unittest.TestCase):
     FEED = 'window.SKOLL_DATA=' + json.dumps({
         'made': 1797816896,
-        'space': {'kp': [['t1', 2.0, 'o'], ['t2', 4.33, 'o'], ['t3', 6.0, 'p']],
+        'space': {'kp': [['2026-12-20T21:00', 2.0, 'o'], ['2026-12-21T00:00', 4.33, 'e'], ['2026-12-21T03:00', 5.0, 'e'], ['2026-12-21T06:00', 6.0, 'p']],
                   'wind': [['t', 512.0, 3.5]], 'mag': [['t', 6.0, -7.5, 1.0]]},
         'quakes': [[4.5, 0, 0, 10, 0, 'Here', 0], [6.2, 0, 0, 10, 0, 'There', 0]],
         'sky': {'now': {'cloud_cover': 20, 'temperature_2m': 3.5}},
@@ -58,7 +58,7 @@ class EarthTests(unittest.TestCase):
 
     def test_earth_maps_feeds_to_variables(self):
         v = json.loads(bridge.earth(self.FEED))
-        self.assertEqual(v['KP'], 4.33)  # the last observed value, not the forecast
+        self.assertEqual(v['KP'], 4.33)  # the period in progress (estimated), not a later one or the forecast
         self.assertEqual((v['WIND'], v['BZ'], v['BIGGEST'], v['BIGPLACE']), (512.0, -7.5, 6.2, 'There'))
         self.assertEqual(v['QUAKES'], [6.2, 4.5])
         self.assertEqual(v['NEONAME'], 'NEAR')
