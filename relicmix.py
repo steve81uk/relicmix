@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 '''relicmix: one interpreter, seven vintage dialects (1951-1962), one program.'''
 import ast
+import json
 import operator
 import random
 import re
@@ -372,6 +373,9 @@ def main(argv=None):
     inputs = argv[argv.index('--input') + 1].split(',') if '--input' in argv else None
     with open(path, encoding='utf-8') as fh:
         m = Machine(fh.read(), inputs, trace='--trace' in argv)
+    if '--env' in argv:
+        with open(argv[argv.index('--env') + 1], encoding='utf-8') as fh:
+            m.env.update({norm(k): v for k, v in json.load(fh).items()})
     if inputs is None:
         m.inputs = [l for l in sys.stdin.read().split(NL) if l]
     eras = m.run()
